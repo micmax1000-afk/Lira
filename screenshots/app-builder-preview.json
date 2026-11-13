@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Lira",
+      "hasCanvas": false,
+      "bodyTextLen": 826,
+      "bodyTextHash": "f39cacb4cbc767a474461c734c041df1aaa1613f2328f1f57e35182ad4b3355b",
+      "bodyTextPrefix": "STUDIO VOCALE Lira Sintesi nel browser, senza mandare il testo a",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-preview.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Lira",
+      "hasCanvas": false,
+      "bodyTextLen": 826,
+      "bodyTextHash": "f39cacb4cbc767a474461c734c041df1aaa1613f2328f1f57e35182ad4b3355b",
+      "bodyTextPrefix": "STUDIO VOCALE Lira Sintesi nel browser, senza mandare il testo a",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-preview-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/app-builder-preview.json"
+}
