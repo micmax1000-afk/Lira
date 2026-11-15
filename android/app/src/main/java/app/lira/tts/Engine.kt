@@ -54,6 +54,7 @@ object Engine {
         val config = getOfflineTtsConfig(
             modelDir = voice.dir,
             modelName = voice.model,
+            dataDir = "",
             numThreads = 2,
         )
         val created = OfflineTts(assetManager = context.assets, config = config)

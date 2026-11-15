@@ -78,7 +78,7 @@ class LiraTtsService : TextToSpeechService() {
                 if (stopRequested) return@speak 0
                 val pcm = pcm16(samples)
                 var offset = 0
-                val max = callback.maxBufferSize.coerceAtLeast(2)
+                val max = callback.maxBufferSize.coerceAtLeast(2) and 1.inv()
                 while (offset < pcm.size) {
                     if (stopRequested) return@speak 0
                     val count = minOf(max, pcm.size - offset)
