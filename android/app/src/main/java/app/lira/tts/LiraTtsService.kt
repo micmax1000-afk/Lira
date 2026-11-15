@@ -59,6 +59,10 @@ class LiraTtsService : TextToSpeechService() {
     }
 
     override fun onGetDefaultVoiceNameFor(lang: String?, country: String?, variant: String?): String? {
+        val saved = Voices.byId(Prefs.get(this))
+        if (saved != null && Voices.isReady(this, saved) && sameLanguage(saved, lang)) {
+            return saved.id
+        }
         val ready = Voices.ready(this).filter { sameLanguage(it, lang) }
         if (ready.isEmpty()) return null
         val region = country?.lowercase().orEmpty()

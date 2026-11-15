@@ -7,12 +7,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import android.view.View
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
@@ -23,12 +24,15 @@ import android.widget.Spinner
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
-    private var tts: TextToSpeech? = null
     private lateinit var status: TextView
     private lateinit var voice: Spinner
     private var readyIds: List<String> = emptyList()
+    private var bindingVoices = false
+    private var playToken = 0
+    private var track: AudioTrack? = null
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
@@ -59,9 +63,9 @@ class MainActivity : AppCompatActivity() {
         val text = findViewById<EditText>(R.id.text)
         voice.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (bindingVoices) return
                 val selected = Voices.ready(this@MainActivity).getOrNull(position) ?: return
                 Prefs.set(this@MainActivity, selected.id)
-                applyVoice()
             }
 
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
@@ -75,7 +79,7 @@ class MainActivity : AppCompatActivity() {
             speak(line)
         }
         findViewById<Button>(R.id.stop).setOnClickListener {
-            tts?.stop()
+            stopPlayback()
             status.setText(R.string.status_ready)
         }
         findViewById<Button>(R.id.settings).setOnClickListener { openTtsSettings() }
@@ -104,13 +108,15 @@ class MainActivity : AppCompatActivity() {
         val ids = ready.map { it.id }
         if (ids != readyIds) {
             readyIds = ids
+            bindingVoices = true
             voice.adapter = ArrayAdapter(
                 this,
-                android.R.layout.simple_spinner_dropdown_item,
+                R.layout.spinner_item,
                 ready.map { "${it.label} · ${it.language}" },
-            )
+            ).also { it.setDropDownViewResource(R.layout.spinner_dropdown) }
             val saved = ready.indexOfFirst { it.id == Prefs.get(this) }.coerceAtLeast(0)
             voice.setSelection(saved)
+            voice.post { bindingVoices = false }
         }
         fillCatalog()
     }
@@ -206,41 +212,87 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun speak(line: String) {
-        val engine = tts
-        if (engine == null) {
-            tts = TextToSpeech(this, { result ->
-                if (result == TextToSpeech.SUCCESS) {
-                    applyVoice()
-                    speak(line)
-                } else {
-                    status.setText(R.string.status_error)
+        val selected = Voices.ready(this).getOrNull(voice.selectedItemPosition) ?: Voices.riccardo
+        Prefs.set(this, selected.id)
+        stopPlayback()
+        val token = playToken
+        thread(name = "lira-play") {
+            var local: AudioTrack? = null
+            try {
+                Engine.speak(
+                    context = applicationContext,
+                    voice = selected,
+                    text = line,
+                    speed = 1f,
+                    onReady = { sampleRate ->
+                        if (token != playToken) return@speak
+                        val min = AudioTrack.getMinBufferSize(
+                            sampleRate,
+                            AudioFormat.CHANNEL_OUT_MONO,
+                            AudioFormat.ENCODING_PCM_16BIT,
+                        )
+                        local = AudioTrack.Builder()
+                            .setAudioAttributes(
+                                AudioAttributes.Builder()
+                                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                    .build(),
+                            )
+                            .setAudioFormat(
+                                AudioFormat.Builder()
+                                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                                    .setSampleRate(sampleRate)
+                                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                                    .build(),
+                            )
+                            .setBufferSizeInBytes(min.coerceAtLeast(sampleRate))
+                            .setTransferMode(AudioTrack.MODE_STREAM)
+                            .build()
+                        local?.play()
+                        track = local
+                        runOnUiThread {
+                            if (token == playToken) status.setText(R.string.status_speaking)
+                        }
+                    },
+                    onSamples = { samples ->
+                        if (token != playToken) return@speak 0
+                        val pcm = pcm16(samples)
+                        val written = local?.write(pcm, 0, pcm.size) ?: 0
+                        if (written < 0) 0 else 1
+                    },
+                )
+                if (token == playToken) {
+                    local?.stop()
+                    runOnUiThread { status.setText(R.string.status_ready) }
                 }
-            }, packageName)
-            return
+            } catch (_: Exception) {
+                runOnUiThread {
+                    if (token == playToken) status.setText(R.string.status_error)
+                }
+            } finally {
+                if (track === local) track = null
+                local?.release()
+            }
         }
-        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) {
-                runOnUiThread { status.setText(R.string.status_speaking) }
-            }
-
-            override fun onDone(utteranceId: String?) {
-                runOnUiThread { status.setText(R.string.status_ready) }
-            }
-
-            @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) {
-                runOnUiThread { status.setText(R.string.status_error) }
-            }
-        })
-        engine.speak(line, TextToSpeech.QUEUE_FLUSH, null, "lira")
     }
 
-    private fun applyVoice() {
-        val engine = tts ?: return
-        val selected = Voices.byId(Prefs.get(this)) ?: Voices.riccardo
-        engine.language = Voices.locale(selected)
-        val match = engine.voices?.firstOrNull { it.name == selected.id } ?: return
-        engine.voice = match
+    private fun stopPlayback() {
+        playToken += 1
+        val current = track
+        track = null
+        current?.pause()
+        current?.flush()
+        current?.release()
+    }
+
+    private fun pcm16(audio: FloatArray): ByteArray {
+        val bytes = ByteArray(audio.size * 2)
+        for (index in audio.indices) {
+            val sample = (audio[index].coerceIn(-1f, 1f) * 32767f).toInt()
+            bytes[index * 2] = sample.toByte()
+            bytes[index * 2 + 1] = (sample shr 8).toByte()
+        }
+        return bytes
     }
 
     private fun openTtsSettings() {
@@ -252,9 +304,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        tts?.stop()
-        tts?.shutdown()
-        tts = null
+        stopPlayback()
         super.onDestroy()
     }
 }

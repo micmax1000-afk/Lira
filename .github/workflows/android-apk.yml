@@ -55,11 +55,11 @@ jobs:
 
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v2
-          name: Lira per Android 1.1
+          tag_name: android-v3
+          name: Lira per Android 1.1.1
           body: |
             Riccardo è già dentro e funziona senza rete. Paola, le altre Piper e Kokoro si scaricano dall'app.
-            Se hai già installato la versione precedente, disinstallala prima: la firma è cambiata.
+            Il menu delle voci ora usa la voce scelta. Se hai la 1.1 puoi aggiornare sopra. Se hai la primissima versione, disinstallala prima.
           files: android/app/build/outputs/apk/debug/app-debug.apk
           make_latest: true
           prerelease: true
