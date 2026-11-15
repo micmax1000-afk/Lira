@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">Lira</string>
+    <string name="lead">Motore di sintesi per Android. Dopo l’installazione, apri le impostazioni e scegli Lira. Poi seleziona Riccardo o Paola.</string>
+    <string name="voice">Voce</string>
+    <string name="text_hint">Scrivi una frase in italiano</string>
+    <string name="sample">Buongiorno. Questa è Lira, sul telefono.</string>
+    <string name="listen">Ascolta</string>
+    <string name="stop">Ferma</string>
+    <string name="settings">Impostazioni di sintesi</string>
+    <string name="status_ready">Pronta.</string>
+    <string name="status_loading">Carico la voce… la prima volta ci mette un po’.</string>
+    <string name="status_speaking">Sto leggendo.</string>
+    <string name="status_error">Non sono riuscita a leggere. Controlla che Lira sia il motore attivo.</string>
+</resources>

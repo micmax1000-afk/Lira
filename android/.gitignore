@@ -1,0 +1,7 @@
+.gradle/
+build/
+local.properties
+app/libs/
+app/src/main/assets/vits-piper-*/
+*.apk
+.cxx/
