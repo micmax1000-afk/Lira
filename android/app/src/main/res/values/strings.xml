@@ -1,6 +1,6 @@
 <resources>
     <string name="app_name">Lira</string>
-    <string name="lead">Riccardo è già sul telefono e legge senza rete. Le altre voci si scaricano qui sotto e poi compaiono nella sintesi vocale.</string>
+    <string name="lead">Paola e Riccardo sono già sul telefono e leggono senza rete. Le altre voci si scaricano qui sotto e poi compaiono nella sintesi vocale.</string>
     <string name="voice">Voce</string>
     <string name="text_hint">Scrivi una frase in italiano</string>
     <string name="sample">Buongiorno. Questa è Lira, sul telefono.</string>

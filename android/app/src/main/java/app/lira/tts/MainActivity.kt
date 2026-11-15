@@ -212,7 +212,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun speak(line: String) {
-        val selected = Voices.ready(this).getOrNull(voice.selectedItemPosition) ?: Voices.riccardo
+        val selected = Voices.ready(this).getOrNull(voice.selectedItemPosition) ?: Voices.paola
         Prefs.set(this, selected.id)
         stopPlayback()
         val token = playToken
