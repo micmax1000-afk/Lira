@@ -80,7 +80,7 @@ class LiraTtsService : TextToSpeechService() {
         val text = request.charSequenceText?.toString().orEmpty().trim()
         val voice = Voices.byId(request.voiceName)
             ?: Voices.byId(Prefs.get(this))
-            ?: Voices.riccardo
+            ?: Voices.paola
         if (!Voices.isReady(this, voice)) {
             callback.error()
             return

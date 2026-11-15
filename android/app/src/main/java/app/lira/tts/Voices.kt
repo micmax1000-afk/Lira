@@ -40,9 +40,19 @@ object Voices {
         latency = Voice.LATENCY_LOW,
     )
 
+    val paola = LiraVoice(
+        id = "it-IT-paola",
+        label = "Paola",
+        language = "Italiano",
+        espeak = "it",
+        dirName = "vits-piper-it_IT-paola-medium",
+        model = "it_IT-paola-medium.onnx",
+        kind = VoiceKind.PIPER,
+    )
+
     val all = listOf(
+        paola,
         riccardo,
-        piper("it-IT-paola", "Paola", "Italiano", "it", "it_IT-paola-medium"),
         piper("en-US-lessac", "Lessac", "English", "en-us", "en_US-lessac-medium"),
         piper("en-GB-alba", "Alba", "English", "en-gb", "en_GB-alba-medium"),
         piper("es-ES-dave", "Dave", "Español", "es", "es_ES-davefx-medium"),
@@ -146,8 +156,8 @@ object Prefs {
 
     fun get(context: Context): String {
         return context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
-            .getString(KEY, Voices.riccardo.id)
-            ?: Voices.riccardo.id
+            .getString(KEY, Voices.paola.id)
+            ?: Voices.paola.id
     }
 
     fun set(context: Context, id: String) {
