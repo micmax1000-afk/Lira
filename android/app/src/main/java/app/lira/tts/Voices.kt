@@ -53,6 +53,8 @@ object Voices {
     val all = listOf(
         paola,
         riccardo,
+        piper("it-IT-miro", "Miro", "Italiano", "it", "it_IT-miro-high"),
+        piper("it-IT-dii", "Dii", "Italiano", "it", "it_IT-dii-high"),
         piper("en-US-lessac", "Lessac", "English", "en-us", "en_US-lessac-medium"),
         piper("en-GB-alba", "Alba", "English", "en-gb", "en_GB-alba-medium"),
         piper("es-ES-dave", "Dave", "Español", "es", "es_ES-davefx-medium"),
