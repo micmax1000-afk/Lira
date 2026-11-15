@@ -78,6 +78,17 @@ class FetchService : Service() {
     private fun downloadAndUnpack(voice: LiraVoice) {
         val archive = voice.archive ?: return
         val root = File(filesDir, "voices")
+        voice.hf?.let { source ->
+            val fetch = { url: String, dest: File, minBytes: Long, progress: (Int) -> Unit ->
+                download(url, dest, minBytes, progress)
+            }
+            HfPiper.prepare(voice, source, File(root, voice.dirName), cacheDir, fetch) { pct ->
+                percent = pct
+                val manager = getSystemService(NotificationManager::class.java)
+                manager.notify(NOTE_ID, note("${voice.label} · $pct%", pct))
+            }
+            return
+        }
         val pack = File(cacheDir, "$archive.tar.bz2")
         val url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/$archive.tar.bz2"
         download(url, pack) { pct ->
@@ -92,6 +103,10 @@ class FetchService : Service() {
     }
 
     private fun download(address: String, dest: File, onProgress: (Int) -> Unit) {
+        download(address, dest, 1_000_000L, onProgress)
+    }
+
+    private fun download(address: String, dest: File, minBytes: Long, onProgress: (Int) -> Unit) {
         val partial = File(dest.parentFile, dest.name + ".part")
         partial.parentFile?.mkdirs()
         val connection = URL(address).openConnection() as HttpURLConnection
@@ -131,7 +146,7 @@ class FetchService : Service() {
         } finally {
             connection.disconnect()
         }
-        if (partial.length() < 1_000_000L) error("File troppo piccolo")
+        if (partial.length() < minBytes) error("File troppo piccolo")
         if (dest.exists()) dest.delete()
         if (!partial.renameTo(dest)) error("Non riesco a salvare il file")
     }

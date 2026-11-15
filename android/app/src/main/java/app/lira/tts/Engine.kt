@@ -68,6 +68,8 @@ object Engine {
                 numThreads = 2,
             )
         }
+        voice.noiseScale?.let { config.model.vits.noiseScale = it }
+        voice.noiseScaleW?.let { config.model.vits.noiseScaleW = it }
         val created = if (voice.archive == null) {
             OfflineTts(assetManager = context.assets, config = config)
         } else {

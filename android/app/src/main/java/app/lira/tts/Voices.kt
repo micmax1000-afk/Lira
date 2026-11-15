@@ -21,12 +21,25 @@ data class LiraVoice(
     val downloadBytes: Long = 0,
     val quality: Int = Voice.QUALITY_HIGH,
     val latency: Int = Voice.LATENCY_NORMAL,
+    val hf: HfSource? = null,
+    val noiseScale: Float? = null,
+    val noiseScaleW: Float? = null,
 )
+
+/** A Piper voice published on Hugging Face as .onnx + .onnx.json, prepared on the phone. */
+data class HfSource(
+    val repo: String,
+    val onnx: String,
+    val json: String,
+) {
+    fun url(path: String) = "https://huggingface.co/$repo/resolve/main/$path"
+}
 
 object Voices {
     private const val KOKORO = "kokoro-multi-lang-v1_0"
     private const val KOKORO_BYTES = 349_886_476L
     private const val PIPER_BYTES = 67_200_000L
+    private const val HF_PIPER_BYTES = 63_500_000L
 
     val riccardo = LiraVoice(
         id = "it-IT-riccardo",
@@ -53,8 +66,31 @@ object Voices {
     val all = listOf(
         paola,
         riccardo,
-        piper("it-IT-miro", "Miro", "Italiano", "it", "it_IT-miro-high"),
-        piper("it-IT-dii", "Dii", "Italiano", "it", "it_IT-dii-high"),
+        hf(
+            "it-IT-serena", "Serena", "it_IT-serena-medium",
+            HfSource("committa/it_IT-serena-medium", "it_IT-serena-medium.onnx", "it_IT-serena-medium.onnx.json"),
+            noiseScale = 0.6f, noiseScaleW = 0.4f,
+        ),
+        hf(
+            "it-IT-aurora", "Aurora", "it_IT-aurora-medium",
+            HfSource("kirys79/piper_italiano", "Aurora/it_IT-aurora-medium.onnx", "Aurora/it_IT-aurora-medium.onnx.json"),
+        ),
+        hf(
+            "it-IT-leonardo", "Leonardo", "it_IT-leonardo-high",
+            HfSource(
+                "kirys79/piper_italiano",
+                "Leonardo/leonardo-epoch%3D2024-step%3D996300.onnx",
+                "Leonardo/leonardo-epoch%3D2024-step%3D996300.json",
+            ),
+        ),
+        hf(
+            "it-IT-giorgio", "Giorgio", "it_IT-giorgio-high",
+            HfSource(
+                "kirys79/piper_italiano",
+                "Giorgio/giorgio-epoch%3D5028-step%3D1098436.onnx",
+                "Giorgio/giorgio-epoch%3D5028-step%3D1098436.json",
+            ),
+        ),
         piper("en-US-lessac", "Lessac", "English", "en-us", "en_US-lessac-medium"),
         piper("en-GB-alba", "Alba", "English", "en-gb", "en_GB-alba-medium"),
         piper("es-ES-dave", "Dave", "Español", "es", "es_ES-davefx-medium"),
@@ -128,6 +164,28 @@ object Voices {
         kind = VoiceKind.PIPER,
         archive = "vits-piper-$voiceFile",
         downloadBytes = PIPER_BYTES,
+    )
+
+    private fun hf(
+        id: String,
+        label: String,
+        voiceFile: String,
+        source: HfSource,
+        noiseScale: Float? = null,
+        noiseScaleW: Float? = null,
+    ) = LiraVoice(
+        id = id,
+        label = label,
+        language = "Italiano",
+        espeak = "it",
+        dirName = "hf-piper-$voiceFile",
+        model = "$voiceFile.onnx",
+        kind = VoiceKind.PIPER,
+        archive = "hf-piper-$voiceFile",
+        downloadBytes = HF_PIPER_BYTES,
+        hf = source,
+        noiseScale = noiseScale,
+        noiseScaleW = noiseScaleW,
     )
 
     private fun kokoro(
