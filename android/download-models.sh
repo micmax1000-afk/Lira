@@ -20,4 +20,3 @@ fetch() {
 }
 
 fetch vits-piper-it_IT-riccardo-x_low
-fetch vits-piper-it_IT-paola-medium

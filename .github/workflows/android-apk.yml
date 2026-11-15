@@ -55,13 +55,13 @@ jobs:
 
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v1
-          name: Lira per Android
+          tag_name: android-v2
+          name: Lira per Android 1.1
           body: |
-            Installa l'APK (origini sconosciute). Poi Impostazioni → Sistema → Lingue → Sintesi vocale, scegli Lira e la voce Riccardo o Paola.
-            Questa build sostituisce il tag android-v1.
+            Riccardo è già dentro e funziona senza rete. Paola, le altre Piper e Kokoro si scaricano dall'app.
+            Se hai già installato la versione precedente, disinstallala prima: la firma è cambiata.
           files: android/app/build/outputs/apk/debug/app-debug.apk
-          make_latest: false
+          make_latest: true
           prerelease: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

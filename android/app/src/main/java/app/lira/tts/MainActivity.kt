@@ -1,8 +1,16 @@
 package app.lira.tts
 
+import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.view.View
@@ -10,33 +18,55 @@ import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import java.util.Locale
+import androidx.core.content.ContextCompat
 
 class MainActivity : AppCompatActivity() {
     private var tts: TextToSpeech? = null
     private lateinit var status: TextView
+    private lateinit var voice: Spinner
+    private var readyIds: List<String> = emptyList()
+    private val handler = Handler(Looper.getMainLooper())
+    private val tick = object : Runnable {
+        override fun run() {
+            if (FetchService.current != null) {
+                fillCatalog()
+                handler.postDelayed(this, 700)
+            }
+        }
+    }
+    private val done = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val ok = intent?.getBooleanExtra(FetchService.EXTRA_OK, false) == true
+            val message = intent?.getStringExtra(FetchService.EXTRA_MESSAGE).orEmpty()
+            status.text = if (ok) {
+                "Voce scaricata. Se non la vedi nelle impostazioni, esci e rientra."
+            } else {
+                message.ifBlank { "Download interrotto" }
+            }
+            bindVoices()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         status = findViewById(R.id.status)
-        val voice = findViewById<Spinner>(R.id.voice)
+        voice = findViewById(R.id.voice)
         val text = findViewById<EditText>(R.id.text)
-        val labels = Voices.all.map { it.label }
-        voice.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, labels)
-        val saved = Voices.byId(Prefs.get(this)) ?: Voices.riccardo
-        voice.setSelection(Voices.all.indexOf(saved))
         voice.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                Prefs.set(this@MainActivity, Voices.all[position].id)
+                val selected = Voices.ready(this@MainActivity).getOrNull(position) ?: return
+                Prefs.set(this@MainActivity, selected.id)
                 applyVoice()
             }
 
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
+        bindVoices()
 
         findViewById<Button>(R.id.listen).setOnClickListener {
             val line = text.text?.toString()?.trim().orEmpty()
@@ -49,6 +79,130 @@ class MainActivity : AppCompatActivity() {
             status.setText(R.string.status_ready)
         }
         findViewById<Button>(R.id.settings).setOnClickListener { openTtsSettings() }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        ContextCompat.registerReceiver(
+            this,
+            done,
+            IntentFilter(FetchService.ACTION_DONE),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        bindVoices()
+        if (FetchService.current != null) handler.post(tick)
+    }
+
+    override fun onStop() {
+        handler.removeCallbacks(tick)
+        unregisterReceiver(done)
+        super.onStop()
+    }
+
+    private fun bindVoices() {
+        val ready = Voices.ready(this)
+        val ids = ready.map { it.id }
+        if (ids != readyIds) {
+            readyIds = ids
+            voice.adapter = ArrayAdapter(
+                this,
+                android.R.layout.simple_spinner_dropdown_item,
+                ready.map { "${it.label} · ${it.language}" },
+            )
+            val saved = ready.indexOfFirst { it.id == Prefs.get(this) }.coerceAtLeast(0)
+            voice.setSelection(saved)
+        }
+        fillCatalog()
+    }
+
+    private fun fillCatalog() {
+        val catalog = findViewById<LinearLayout>(R.id.catalog)
+        catalog.removeAllViews()
+        val pending = Voices.all.filter { it.archive != null && !Voices.isReady(this, it) }
+        val piper = pending.filter { it.kind == VoiceKind.PIPER }
+        val kokoro = pending.filter { it.kind == VoiceKind.KOKORO }
+        if (piper.isEmpty() && kokoro.isEmpty()) {
+            catalog.addView(line("Tutte le voci di questo elenco sono sul telefono."))
+            return
+        }
+        piper.forEach { voice -> catalog.addView(voiceRow(voice)) }
+        if (kokoro.isNotEmpty()) {
+            catalog.addView(section(getString(R.string.kokoro_title)))
+            catalog.addView(line(getString(R.string.kokoro_body)))
+            catalog.addView(line(kokoro.joinToString(" · ") { "${it.label} (${it.language})" }))
+            val sample = kokoro.first()
+            val button = Button(this).apply {
+                text = buttonLabel(sample)
+                setOnClickListener { download(sample) }
+            }
+            catalog.addView(button)
+        }
+    }
+
+    private fun voiceRow(voice: LiraVoice): LinearLayout {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(0, 8, 0, 8)
+            addView(
+                TextView(this@MainActivity).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    text = "${voice.label} · ${voice.language} · ${Voices.sizeLabel(voice.downloadBytes)}"
+                    setTextColor(getColor(R.color.ink))
+                    textSize = 16f
+                },
+            )
+            addView(
+                Button(this@MainActivity).apply {
+                    text = buttonLabel(voice)
+                    setOnClickListener { download(voice) }
+                },
+            )
+        }
+    }
+
+    private fun buttonLabel(voice: LiraVoice): String {
+        val archive = voice.archive
+        return if (archive != null && FetchService.current == archive) {
+            "Scarico ${FetchService.percent}%"
+        } else {
+            getString(R.string.download)
+        }
+    }
+
+    private fun download(voice: LiraVoice) {
+        val archive = voice.archive ?: return
+        if (FetchService.current != null) return
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            status.text = "Consenti le notifiche, poi premi Scarica di nuovo."
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 41)
+            return
+        }
+        status.text = "Scarico ${voice.label}. Puoi lasciare Lira aperta."
+        val intent = Intent(this, FetchService::class.java).putExtra(FetchService.EXTRA_ARCHIVE, archive)
+        ContextCompat.startForegroundService(this, intent)
+        handler.post(tick)
+    }
+
+    private fun section(text: String): TextView {
+        return TextView(this).apply {
+            this.text = text
+            setTextColor(getColor(R.color.accent))
+            textSize = 16f
+            setPadding(0, 24, 0, 4)
+        }
+    }
+
+    private fun line(text: String): TextView {
+        return TextView(this).apply {
+            this.text = text
+            setTextColor(getColor(R.color.ink))
+            textSize = 15f
+            setPadding(0, 4, 0, 4)
+        }
     }
 
     private fun speak(line: String) {
@@ -83,9 +237,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyVoice() {
         val engine = tts ?: return
-        engine.language = Locale.ITALY
-        val wanted = Voices.byId(Prefs.get(this))?.id ?: return
-        val match = engine.voices?.firstOrNull { it.name == wanted } ?: return
+        val selected = Voices.byId(Prefs.get(this)) ?: Voices.riccardo
+        engine.language = Voices.locale(selected)
+        val match = engine.voices?.firstOrNull { it.name == selected.id } ?: return
         engine.voice = match
     }
 

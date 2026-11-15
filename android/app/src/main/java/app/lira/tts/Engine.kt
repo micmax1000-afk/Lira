@@ -12,7 +12,7 @@ object Engine {
     private const val TAG = "Lira"
     private val lock = Any()
     private var tts: OfflineTts? = null
-    private var loadedId: String? = null
+    private var loadedKey: String? = null
     private var phonemizerReady = false
 
     fun speak(
@@ -26,11 +26,11 @@ object Engine {
         synchronized(lock) {
             val engine = loadLocked(context.applicationContext, voice)
             onReady(engine.sampleRate())
-            val phonemes = phonemes(engine, text)
+            val phonemes = phonemes(voice, text)
             if (phonemes.isEmpty()) return
             val config = GenerationConfig(
                 speed = speed.coerceIn(0.5f, 2f),
-                sid = 0,
+                sid = voice.sid,
                 phonemeCodepoints = phonemes,
             )
             engine.generateWithConfigAndCallback(
@@ -47,31 +47,40 @@ object Engine {
             phonemizerReady = true
         }
         val current = tts
-        if (current != null && loadedId == voice.id) return current
+        val key = "${voice.kind}:${voice.dirName}"
+        if (current != null && loadedKey == key) return current
         current?.release()
         tts = null
-        loadedId = null
-        val config = getOfflineTtsConfig(
-            modelDir = voice.dir,
-            modelName = voice.model,
-            dataDir = "",
-            numThreads = 2,
-        )
-        val created = OfflineTts(assetManager = context.assets, config = config)
+        loadedKey = null
+        val config = if (voice.kind == VoiceKind.KOKORO) {
+            getOfflineTtsConfig(
+                modelDir = Voices.modelDir(context, voice),
+                modelName = voice.model,
+                voices = voice.voicesFile,
+                dataDir = "",
+                numThreads = 2,
+            )
+        } else {
+            getOfflineTtsConfig(
+                modelDir = Voices.modelDir(context, voice),
+                modelName = voice.model,
+                dataDir = "",
+                numThreads = 2,
+            )
+        }
+        val created = if (voice.archive == null) {
+            OfflineTts(assetManager = context.assets, config = config)
+        } else {
+            OfflineTts(assetManager = null, config = config)
+        }
         tts = created
-        loadedId = voice.id
+        loadedKey = key
         Log.i(TAG, "voce caricata ${voice.id} lang=${created.lang()}")
         return created
     }
 
-    private fun phonemes(engine: OfflineTts, text: String): Array<IntArray> {
-        val reported = engine.lang().lowercase()
-        val espeak = if (reported.isBlank() || reported.startsWith("it")) {
-            "it"
-        } else {
-            reported.substringBefore('_').substringBefore('-')
-        }
-        val result = piperPhonemizeText(text, espeak)
+    private fun phonemes(voice: LiraVoice, text: String): Array<IntArray> {
+        val result = piperPhonemizeText(text, voice.espeak)
             ?: error("Impossibile preparare la pronuncia")
         try {
             if (result.numSentences <= 0) return emptyArray()
